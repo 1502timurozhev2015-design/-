@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Tun Tun Sahur Boss Battle</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#111;font-family:Arial,sans-serif;color:white;touch-action:none}
+canvas{display:block;position:fixed;inset:0;z-index:0}
+#ui{position:fixed;inset:0;z-index:10;pointer-events:none}
+#top{position:absolute;top:7px;left:0;width:100%;text-align:center;text-shadow:2px 2px 4px #000}
+#bossName{font-size:clamp(14px,3vw,20px);font-weight:900;letter-spacing:1px}
+#bossBar{width:55%;max-width:500px;height:13px;background:#292929;border:2px solid white;margin:4px auto;border-radius:8px;overflow:hidden}
+#bossFill{height:100%;width:100%;background:linear-gradient(90deg,#a90000,#ff3333);transition:width .2s}
+#playerBar{position:absolute;top:58px;left:10px;width:125px;height:12px;background:#333;border:1px solid white;border-radius:8px;overflow:hidden}
+#playerFill{height:100%;width:100%;background:#35dc55}
+#status{position:absolute;top:74px;left:10px;font-size:12px;text-shadow:1px 1px 3px black}
+#message{position:absolute;top:35%;width:100%;text-align:center;font-size:clamp(20px,4vw,30px);font-weight:900;text-shadow:2px 2px 5px black}
+#joystick{position:absolute;left:20px;bottom:20px;width:112px;height:112px;border-radius:50%;background:#ffffff33;border:2px solid #ffffff88;pointer-events:auto}
+#stick{position:absolute;width:44px;height:44px;left:32px;top:32px;border-radius:50%;background:#ffffffbb;box-shadow:0 2px 8px #0008}
+.action{position:absolute;right:20px;width:clamp(85px,15vw,115px);height:clamp(55px,12vh,70px);border-radius:14px;border:2px solid white;color:white;font-size:clamp(11px,2vw,14px);font-weight:bold;pointer-events:auto;text-shadow:1px 1px 2px #000;box-shadow:0 4px 10px #0008}
+#shoot{bottom:100px;background:#2878dd}
+#batButton{bottom:20px;background:#a65b20}
+#mapButton{position:absolute;right:15px;top:65px;pointer-events:auto;background:#202b42;color:white;padding:9px 13px;border:1px solid #ffffff99;border-radius:9px;font-weight:bold}
+/* Прицел всегда находится в центре окна, независимо от положения игрока и камеры. */
+#crosshair{
+ position:fixed!important;
+ left:50vw!important;
+ top:50vh!important;
+ width:10px!important;
+ height:10px!important;
+ margin:0!important;
+ padding:0!important;
+ background:#ff1010!important;
+ border:1.5px solid white!important;
+ border-radius:50%!important;
+ box-shadow:0 0 7px 2px #ff0000aa!important;
+ transform:translate(-50%,-50%)!important;
+ z-index:99999!important;
+ pointer-events:none!important;
+}
+#maps{display:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:88%;max-width:390px;max-height:82vh;background:linear-gradient(145deg,#17243b,#101522);padding:13px;border:2px solid #9db8e8;border-radius:17px;pointer-events:auto;box-shadow:0 12px 40px #000c;overflow:hidden}
+#mapHeader{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-size:18px;font-weight:900}
+#closeMaps{background:#9e3030;color:white;border:0;border-radius:8px;padding:8px 12px;font-weight:bold}
+#mapList{max-height:68vh;overflow-y:auto;padding-right:3px}
+.mapItem{padding:10px;margin:8px 0;background:#ffffff12;border:1px solid #ffffff30;border-left:5px solid var(--mapcolor);border-radius:11px}
+.mapTitle{font-size:15px;font-weight:900;margin-bottom:4px}
+.mapDesc{font-size:11px;color:#cbd6e8;line-height:1.35;margin-bottom:6px}
+.mapInfo{font-size:10px;color:#ffdf91;margin-bottom:7px}
+.playMap{background:var(--mapcolor);color:#111;border:0;border-radius:8px;padding:7px 14px;font-weight:900}
+#hint{position:absolute;bottom:3px;left:50%;transform:translateX(-50%);font-size:10px;color:#ddd;white-space:nowrap;text-shadow:1px 1px 2px black}
+#rotateMessage{display:none;position:fixed;inset:0;background:#101522;z-index:100000;color:white;align-items:center;justify-content:center;text-align:center;font-size:22px;font-weight:bold;padding:25px}
+@media (orientation:portrait){#rotateMessage{display:flex}}
+</style>
+</head>
+<body>
+<div id="ui">
+ <div id="top">
+  <div id="bossName">ВЕРИТИ — ФАЗА 1</div>
+  <div id="bossBar"><div id="bossFill"></div></div>
+ </div>
+ <div id="playerBar"><div id="playerFill"></div></div>
+ <div id="status">HP: 100</div>
+ <div id="message">БОСС ПОЯВИЛСЯ!</div>
+ <div id="crosshair" aria-hidden="true"></div>
+ <div id="joystick"><div id="stick"></div></div>
+ <button id="shoot" class="action">АТАКА</button>
+ <button id="batButton" class="action">УДАР БИТОЙ</button>
+ <button id="mapButton">КАРТЫ</button>
+ <div id="maps">
+  <div id="mapHeader"><span>ВЫБЕРИ КАРТУ</span><button id="closeMaps">ЗАКРЫТЬ ✕</button></div>
+  <div id="mapList"></div>
+ </div>
+ <div id="hint">Слева — движение · Справа — поворот камеры</div>
+ <div id="rotateMessage">ПОВЕРНИ ТЕЛЕФОН ГОРИЗОНТАЛЬНО ↻</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x87ceeb);
+scene.fog=new THREE.Fog(0x87ceeb,25,75);
+
+const camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.1,1000);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x555555,1.5));
+const light=new THREE.DirectionalLight(0xffffff,1.2);
+light.position.set(5,12,8);
+scene.add(light);
+
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(200,200),new THREE.MeshLambertMaterial({color:0x438b36}));
+floor.rotation.x=-Math.PI/2;
+floor.position.y=-.1;
+scene.add(floor);
+
+const maps=[
+ {name:"ПОЛЯНА",boss:"ВЕРИТИ",color:0xffdd00,hp:24000,desc:"Три постепенно усложняющиеся фазы.",type:"verity"},
+ {name:"НЕЗЕР",boss:"ЛАВОВЫЙ ГОЛЕМ",color:0xe64b19,hp:36000,desc:"Огромный каменный голем с раскалёнными трещинами.",type:"golem"},
+ {name:"ЭНДЕРМИР",boss:"ЭНДЕР-ДРАКОН",color:0x7722bb,hp:50000,desc:"Дракон с крыльями, хвостом и рогами.",type:"dragon"},
+ {name:"ТЁМНЫЙ ЛЕС",boss:"ЛЕСНОЙ МОНСТР",color:0x236b32,hp:70000,desc:"Древнее дерево с ветвями вместо рук.",type:"forest"},
+ {name:"ХРАМ",boss:"СКЕЛЕТ-КОРОЛЬ",color:0xddddbb,hp:90000,desc:"Повелитель храма в короне и костяных доспехах.",type:"skeleton"},
+ {name:"ЗАПРЕТНЫЙ МИР",boss:"ХЕРОБРИН",color:0xaaaaaa,hp:120000,desc:"Кубический противник со светящимися глазами.",type:"herobrine"}
+];
+
+let mapIndex=0,level=1;
+let boss,player,bat,amogus;
+let bossHP=24000,bossMax=24000,playerHP=100,phase=1;
+let bullets=[],enemyBullets=[],decor=[];
+let yaw=0,pitch=0,moveX=0,moveY=0;
+let lastAttack=0,lastBat=0,gameOver=false;
+
+function mat(color,extra={}){return new THREE.MeshLambertMaterial({color,...extra})}
+function box(w,h,d,color){return new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(color))}
+function sphere(r,color){return new THREE.Mesh(new THREE.SphereGeometry(r,24,18),mat(color))}
+function addBox(g,w,h,d,c,x,y,z,rx=0,ry=0,rz=0){
+ const m=box(w,h,d,c);m.position.set(x,y,z);m.rotation.set(rx,ry,rz);g.add(m);return m;
+}
+function addSphere(g,r,c,x,y,z,sx=1,sy=1,sz=1){
+ const m=sphere(r,c);m.position.set(x,y,z);m.scale.set(sx,sy,sz);g.add(m);return m;
+}
+function addCone(g,r,h,c,x,y,z,rz=0){
+ const m=new THREE.Mesh(new THREE.ConeGeometry(r,h,7),mat(c));m.position.set(x,y,z);m.rotation.z=rz;g.add(m);return m;
+}
+function levelSize(){return phase===1?1.5:phase===2?1.65:1.8}
+
+function clearObjects(){
+ for(const o of [...bullets,...enemyBullets,...decor])scene.remove(o.mesh||o);
+ bullets=[];enemyBullets=[];decor=[];
+ if(boss)scene.remove(boss);
+ if(player)scene.remove(player);
+ if(amogus)scene.remove(amogus);
+ boss=null;player=null;amogus=null;bat=null;
+}
+
+function makePlayer(){
+ player=new THREE.Group();
+ const body=new THREE.Mesh(new THREE.CylinderGeometry(.42,.52,1.5,12),mat(0x9b5729));
+ body.position.y=1.15;player.add(body);
+ const top=sphere(.43,0xb9783b);top.scale.set(1,.35,1);top.position.y=1.92;player.add(top);
+ const eye1=sphere(.085,0x111111),eye2=sphere(.085,0x111111);
+ eye1.position.set(-.16,1.55,.39);eye2.position.set(.16,1.55,.39);player.add(eye1,eye2);
+ const mouth=box(.2,.07,.05,0x24100a);mouth.position.set(0,1.35,.42);player.add(mouth);
+ const arm1=box(.2,.65,.2,0x81502b),arm2=arm1.clone();
+ arm1.position.set(-.55,1.2,0);arm2.position.set(.55,1.2,0);player.add(arm1,arm2);
+ const leg1=box(.22,.55,.25,0x54351f),leg2=leg1.clone();
+ leg1.position.set(-.22,.28,0);leg2.position.set(.22,.28,0);player.add(leg1,leg2);
+ bat=new THREE.Group();
+ const handle=box(.14,.55,.14,0x4a2712);handle.position.y=-.2;bat.add(handle);
+ const batHead=box(.25,.95,.25,0x9b632d);batHead.position.y=.48;bat.add(batHead);
+ bat.position.set(.65,1.3,.15);bat.rotation.z=-.55;player.add(bat);
+ player.position.set(0,0,7);scene.add(player);
+}
+
+function makeAmogus(){
+ amogus=new THREE.Group();
+ const body=box(.8,1.2,.65,0xdd2222);body.position.y=1;amogus.add(body);
+ const visor=box(.55,.35,.08,0x66ddff);visor.position.set(0,1.35,.37);amogus.add(visor);
+ amogus.position.set(-2,0,8);scene.add(amogus);
+}
+
+function makeVerity(){
+ const size=levelSize(),red=phase===3;
+ const body=sphere(size,red?0xe00000:0xe7d500);
+ body.position.y=3;boss.add(body);
+ for(const x of [-.48,.48]){
+  if(phase>=2)addSphere(boss,.32,red?0x8e0000:0x9c6c00,x,3.35,1.48,1.1,1.25,.25);
+  addSphere(boss,phase===1?.22:.24,0x080808,x,3.35,1.63,.72,1.35,.4);
+  if(red){
+   addBox(boss,.09,.75,.09,0x9c0000,x,2.88,1.58);
+   addSphere(boss,.07,0xc90000,x,2.48,1.58,.8,1.2,.8);
+  }
+ }
+ if(phase===1){
+  const points=[];
+  for(let i=0;i<=30;i++){
+   const t=-1+i/15,x=t*.68,y=2.72+.22*t*t;
+   const surface=Math.sqrt(Math.max(.1,size*size-x*x-(y-3)*(y-3)));
+   points.push(new THREE.Vector3(x,y,surface+.16));
+  }
+  const smile=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points),40,.06,10,false),
+   new THREE.MeshBasicMaterial({color:0x080500,depthTest:false,depthWrite:false}));
+  smile.renderOrder=20;boss.add(smile);
+ }
+ if(phase===2||phase===3){
+  const shape=new THREE.Shape();
+  shape.moveTo(-.95,2.98);
+  shape.quadraticCurveTo(-.72,2.30,0,2.32);
+  shape.quadraticCurveTo(.72,2.30,.95,2.98);
+  shape.quadraticCurveTo(.48,2.72,0,2.75);
+  shape.quadraticCurveTo(-.48,2.72,-.95,2.98);
+  const mouth=new THREE.Mesh(new THREE.ShapeGeometry(shape,24),
+   new THREE.MeshBasicMaterial({color:0x050202,side:THREE.DoubleSide,depthTest:false,depthWrite:false}));
+  mouth.position.z=1.72;mouth.renderOrder=21;boss.add(mouth);
+  for(let row=0;row<2;row++)for(let i=0;i<13;i++){
+   const x=-.82+i*.137,edge=Math.abs(x)/.95;
+   const y=row===0?2.83+.12*edge:2.48+.12*edge;
+   const tooth=addBox(boss,.115,row===0?.19:.17,.09,0xffffff,x,y,1.79);
+   tooth.renderOrder=22;
+  }
+  for(const x of [-.94,.94]){
+   const corner=addSphere(boss,.13,0x050202,x,2.96,1.73,1.1,.8,.5);
+   corner.renderOrder=22;
+  }
+ }
+ if(phase===3)for(const x of [-.72,-.34,.34,.72]){
+  const length=Math.abs(x)===.34?.65:.42;
+  const drip=addBox(boss,.075,length,.08,0xb00000,x,2.52,1.70);
+  drip.renderOrder=23;drip.rotation.z=x*.12;
+ }
+}
+
+function makeGolem(){
+ const c=phase===3?0x4b1710:phase===2?0x87331b:0x6b5146;
+ addBox(boss,2.1,2.1,1.5,c,0,2.8,0);
+ addBox(boss,1.35,1.1,1.25,0x66544a,0,4.35,0);
+ addBox(boss,.8,.55,.5,0x392c28,0,1.45,0);
+ for(const x of [-1.35,1.35]){
+  addBox(boss,.65,1.8,.7,c,x,2.8,0,0,0,x*.08);
+  addBox(boss,.7,.65,.7,0x45352e,x,1.7,0);
+  addBox(boss,.45,.5,.5,0x33231e,x,1.3,0);
+ }
+ for(const x of [-.38,.38])addSphere(boss,.16,0xff5b00,x,4.45,.65,1,1,.4);
+ addBox(boss,.55,.13,.08,0x1b0803,0,4.05,.68);
+ for(let i=0;i<7;i++){
+  const x=(i%3-1)*.48,y=2.2+Math.floor(i/3)*.65;
+  addBox(boss,.08,.48,.04,phase===3?0xff2200:0xff6a00,x,y,.78,0,0,i%2?-.3:.3);
+ }
+}
+
+function makeDragon(){
+ const purple=phase===3?0x270b42:0x442060;
+ addSphere(boss,1,purple,0,2.9,0,1.15,.85,1.8);
+ addBox(boss,.8,.8,1,purple,0,3.35,1.65);
+ addBox(boss,1,.38,.9,0x291238,0,3.05,2.25);
+ for(const x of [-.48,.48]){
+  addCone(boss,.18,.8,0x170b22,x,4,1.6,x*.45);
+  addSphere(boss,.13,0xff22bb,x,3.5,2.12);
+ }
+ for(const side of [-1,1]){
+  const membrane=new THREE.Mesh(new THREE.ConeGeometry(1.6,2.8,3),mat(phase===3?0x17051f:0x301044,{side:THREE.DoubleSide}));
+  membrane.rotation.z=side===1?Math.PI/2:-Math.PI/2;
+  membrane.scale.set(1,.8,.18);membrane.position.set(side*1.35,3.35,-.1);boss.add(membrane);
+  addBox(boss,.12,2,.12,0x170b22,side*1.4,3.3,0,0,0,side*.4);
+  addCone(boss,.16,.75,0x170b22,side*2.35,3.3,0,side*.5);
+ }
+ const tail=addCone(boss,.42,2.5,purple,0,2.7,-2.1,Math.PI);
+ tail.rotation.x=Math.PI/2;
+ addCone(boss,.35,.9,0x1a0925,0,2.7,-3.3,Math.PI);
+}
+
+function makeForest(){
+ const wood=phase===3?0x24190d:0x50351c;
+ addBox(boss,1.45,2.5,1,wood,0,2.2,0);
+ addSphere(boss,.95,0x3c2b16,0,3.85,0,1.15,1.05,.85);
+ for(const side of [-1,1]){
+  addBox(boss,.28,1.9,.3,wood,side*1.1,2.8,0,0,0,side*.55);
+  addBox(boss,.18,1,.18,wood,side*1.55,3.8,0,0,0,side*.7);
+  addCone(boss,.14,.8,wood,side*1.8,4.35,0,side*.4);
+  addCone(boss,.12,.65,wood,side*1.3,4.65,0,-side*.4);
+ }
+ for(let i=-2;i<=2;i++)addBox(boss,.22,.85,.25,0x382411,i*.42,.4,.15,0,0,i*.2);
+ for(const x of [-.35,.35])addSphere(boss,.13,phase===3?0xff2200:0x9cff36,x,3.95,.78);
+ addBox(boss,.65,.13,.08,0x100900,0,3.48,.85);
+ for(let i=-2;i<=2;i++)addCone(boss,.08,.25,0xd7d0a4,i*.13,3.37,.9,Math.PI);
+}
+
+function makeSkeleton(){
+ const bone=phase===3?0x8c8580:0xd9d3bb;
+ addSphere(boss,.9,bone,0,3.9,0,1.05,1.1,.85);
+ addBox(boss,.95,.35,.65,bone,0,3.25,.25);
+ for(const x of [-.34,.34]){
+  addSphere(boss,.23,0x120e0b,x,3.98,.72,1,1,.35);
+  addSphere(boss,.09,phase===3?0xff2222:0x8d0000,x,3.98,.79);
+ }
+ addBox(boss,.38,.1,.08,0x1a0b0b,0,3.52,.62);
+ addBox(boss,1.25,.18,.8,0xc49b27,0,4.85,0);
+ for(let i=-2;i<=2;i++)addCone(boss,.14,.65,0xe5bd35,i*.27,5.2,0);
+ addBox(boss,.18,1.35,.18,bone,0,2.25,0);
+ for(let i=0;i<4;i++)addBox(boss,1.25,.12,.12,bone,0,2.75-i*.3,.1);
+ for(const x of [-1,1]){
+  addBox(boss,.22,1.35,.22,bone,x*.85,2.65,0,0,0,x*.2);
+  addSphere(boss,.2,bone,x,1.95,0);
+  addBox(boss,.25,1,.25,bone,x*.35,.8,0);
+  addBox(boss,.55,.2,.4,0x777777,x*.35,.25,.1);
+ }
+}
+
+function makeHerobrine(){
+ const shirt=phase===3?0x15233c:0x245b9b,pants=0x252b48;
+ addBox(boss,1.35,1.65,.8,shirt,0,2.2,0);
+ addBox(boss,1,1,.85,0xc59b78,0,3.65,0);
+ addBox(boss,1.05,.25,.9,0x3a2418,0,4.25,0);
+ for(const x of [-.25,.25])addBox(boss,.17,.13,.06,phase===3?0xff0000:0xffffff,x,3.78,.46);
+ for(const x of [-.9,.9]){
+  addBox(boss,.38,1.45,.4,shirt,x,2.3,0,0,0,x*.08);
+  addBox(boss,.32,.4,.35,0xc59b78,x,1.45,0);
+ }
+ for(const x of [-.38,.38])addBox(boss,.45,1.2,.5,pants,x,.65,0);
+ if(phase>=2){
+  const aura=new THREE.Mesh(new THREE.SphereGeometry(2.5,16,12),
+   new THREE.MeshBasicMaterial({color:phase===3?0x660000:0x223366,transparent:true,opacity:.12,wireframe:true}));
+  aura.position.y=2.6;boss.add(aura);
+ }
+}
+
+function makeBossForm(){
+ boss=new THREE.Group();
+ const type=maps[mapIndex].type;
+ if(type==="verity")makeVerity();
+ if(type==="golem")makeGolem();
+ if(type==="dragon")makeDragon();
+ if(type==="forest")makeForest();
+ if(type==="skeleton")makeSkeleton();
+ if(type==="herobrine")makeHerobrine();
+ boss.position.set(0,0,-8);scene.add(boss);
+}
+
+function makeDecor(){
+ for(let i=0;i<35;i++){
+  const x=(Math.random()-.5)*38,z=-15-Math.random()*38;
+  let obj;
+  if(mapIndex===0||mapIndex===3){
+   obj=box(.8,2+Math.random()*2,.8,mapIndex===0?0x654321:0x332216);
+   obj.position.set(x,1,z);scene.add(obj);decor.push(obj);
+   const crown=sphere(1.2,mapIndex===0?0x28772c:0x18351b);
+   crown.position.set(x,3,z);scene.add(crown);decor.push(crown);
+  }else if(mapIndex===1){
+   obj=box(2,.7,2,0x663322);obj.position.set(x,.35,z);scene.add(obj);decor.push(obj);
+   const lava=sphere(.5,0xff4a00);lava.scale.set(1,.2,1);lava.position.set(x,.75,z);scene.add(lava);decor.push(lava);
+  }else{
+   obj=box(2,1,2,mapIndex===2?0x34234b:0x555555);
+   obj.position.set(x,.5,z);scene.add(obj);decor.push(obj);
+  }
+ }
+}
+
+function loadMap(i){
+ clearObjects();mapIndex=i;level=i+1;
+ const d=maps[i];bossMax=d.hp;bossHP=d.hp;phase=1;playerHP=100;
+ gameOver=false;yaw=0;pitch=0;lastAttack=performance.now();lastBat=0;
+ makeDecor();makePlayer();makeAmogus();makeBossForm();updateUI();
+ document.getElementById("message").textContent=d.boss+"!";
+ setTimeout(()=>{if(!gameOver)document.getElementById("message").textContent=""},1800);
+}
+
+function updateUI(){
+ document.getElementById("bossName").textContent=maps[mapIndex].boss+" — ФАЗА "+phase;
+ document.getElementById("bossFill").style.width=Math.max(0,bossHP/bossMax*100)+"%";
+ document.getElementById("playerFill").style.width=Math.max(0,playerHP/100*100)+"%";
+ document.getElementById("status").textContent="HP: "+playerHP;
+}
+
+function shoot(){
+ if(!boss||bossHP<=0||gameOver)return;
+ const dir=new THREE.Vector3();
+ camera.getWorldDirection(dir);
+ const mesh=sphere(.22,0xffdd44);
+ mesh.position.copy(camera.position).addScaledVector(dir,1.2);
+ scene.add(mesh);
+ bullets.push({mesh,dir,speed:1.1,damage:250});
+}
+
+function batHit(){
+ if(!boss||bossHP<=0||gameOver)return;
+ const now=performance.now();if(now-lastBat<650)return;lastBat=now;
+ if(bat){
+  bat.rotation.z=-1.8;
+  setTimeout(()=>{if(bat)bat.rotation.z=-.55},180);
+ }
+ if(player.position.distanceTo(boss.position)<4.2){
+  damageBoss(900);
+  document.getElementById("message").textContent="БА-БАХ!";
+  setTimeout(()=>{if(!gameOver)document.getElementById("message").textContent=""},350);
+ }
+}
+
+function enemyFire(dir,speed=.16,damage=8){
+ const mesh=sphere(.18,phase===3?0xff1111:0xff7722);
+ mesh.position.copy(boss.position);mesh.position.y+=3;scene.add(mesh);
+ enemyBullets.push({mesh,dir:dir.clone().normalize(),speed,damage:phase===3?20:phase===2?13:damage});
+}
+function aimedAttack(){
+ const dir=player.position.clone().add(new THREE.Vector3(0,1,0))
+ .sub(boss.position.clone().add(new THREE.Vector3(0,3,0))).normalize();
+ enemyFire(dir,.16+phase*.045);
+}
+function tripleAttack(){
+ for(let i=-1;i<=1;i++){
+  const dir=player.position.clone().sub(boss.position).normalize();
+  dir.applyAxisAngle(new THREE.Vector3(0,1,0),i*.25);
+  enemyFire(dir,.17+phase*.04);
+ }
+}
+function fanAttack(){
+ for(let i=-3;i<=3;i++){
+  const dir=new THREE.Vector3(i*.17,-.05,1).normalize();
+  dir.applyAxisAngle(new THREE.Vector3(0,1,0),yaw);
+  enemyFire(dir,.18+phase*.035);
+ }
+}
+function radialAttack(){
+ for(let i=0;i<16+phase*4;i++){
+  const a=i/(16+phase*4)*Math.PI*2;
+  enemyFire(new THREE.Vector3(Math.sin(a),.02,Math.cos(a)),.15+phase*.035);
+ }
+}
+function spiralAttack(){
+ for(let i=0;i<8;i++){
+  const a=i*Math.PI/4+performance.now()*.003;
+  enemyFire(new THREE.Vector3(Math.sin(a),.1,Math.cos(a)),.2+phase*.04);
+ }
+}
+function specialAttack(){
+ if(phase===1)Math.random()<.5?aimedAttack():tripleAttack();
+ else if(phase===2){
+  const n=Math.random();
+  if(n<.33)fanAttack();else if(n<.66)radialAttack();else tripleAttack();
+ }else{
+  const n=Math.random();
+  if(n<.33)spiralAttack();else if(n<.66)fanAttack();else radialAttack();
+ }
+}
+
+function damageBoss(d){
+ if(gameOver||bossHP<=0)return;
+ bossHP-=d;
+ if(bossHP<=0){
+  bossHP=0;updateUI();document.getElementById("message").textContent="БОСС ПОБЕЖДЁН!";
+  gameOver=true;
+  setTimeout(()=>{
+   if(mapIndex<maps.length-1)loadMap(mapIndex+1);
+   else document.getElementById("message").textContent="ТЫ ПРОШЁЛ ВСЕХ БОССОВ!";
+  },1500);
+  return;
+ }
+ const newPhase=bossHP<bossMax/3?3:bossHP<bossMax*2/3?2:1;
+ if(newPhase!==phase){
+  phase=newPhase;document.getElementById("message").textContent="ФАЗА "+phase+"!";
+  scene.remove(boss);makeBossForm();
+  setTimeout(()=>{if(!gameOver)document.getElementById("message").textContent=""},1400);
+ }
+ updateUI();
+}
+
+/* ДЖОЙСТИК */
+const joystick=document.getElementById("joystick");
+const stick=document.getElementById("stick");
+let joyId=null;
+joystick.addEventListener("pointerdown",e=>{
+ joyId=e.pointerId;joystick.setPointerCapture(joyId);moveJoy(e);
+});
+joystick.addEventListener("pointermove",e=>{if(e.pointerId===joyId)moveJoy(e)});
+function moveJoy(e){
+ const r=joystick.getBoundingClientRect();
+ let x=e.clientX-(r.left+r.width/2),y=e.clientY-(r.top+r.height/2);
+ const len=Math.hypot(x,y),max=42;
+ if(len>max){x=x/len*max;y=y/len*max}
+ stick.style.left=(32+x)+"px";stick.style.top=(32+y)+"px";
+ moveX=x/max;moveY=y/max;
+}
+function resetJoy(){
+ joyId=null;moveX=0;moveY=0;
+ stick.style.left="32px";stick.style.top="32px";
+}
+joystick.addEventListener("pointerup",resetJoy);
+joystick.addEventListener("pointercancel",resetJoy);
+
+/* КАМЕРА */
+let lookId=null,lastX=0,lastY=0;
+renderer.domElement.addEventListener("pointerdown",e=>{
+ if(e.clientX>innerWidth*.42 && e.clientX<innerWidth-135){
+  lookId=e.pointerId;lastX=e.clientX;lastY=e.clientY;
+ }
+});
+renderer.domElement.addEventListener("pointermove",e=>{
+ if(e.pointerId===lookId){
+  yaw-=(e.clientX-lastX)*.006;
+  pitch=Math.max(-.5,Math.min(.5,pitch+(e.clientY-lastY)*.003));
+  lastX=e.clientX;lastY=e.clientY;
+ }
+});
+renderer.domElement.addEventListener("pointerup",e=>{if(e.pointerId===lookId)lookId=null});
+renderer.domElement.addEventListener("pointercancel",()=>lookId=null);
+
+document.getElementById("shoot").addEventListener("pointerdown",e=>{e.preventDefault();shoot()});
+document.getElementById("batButton").addEventListener("pointerdown",e=>{e.preventDefault();batHit()});
+
+/* МЕНЮ КАРТ */
+const mapsBox=document.getElementById("maps");
+const mapList=document.getElementById("mapList");
+mapList.innerHTML=maps.map((m,i)=>`
+ <div class="mapItem" style="--mapcolor:#${m.color.toString(16).padStart(6,"0")}">
+  <div class="mapTitle">${i+1}. ${m.name}</div>
+  <div class="mapDesc">${m.desc}</div>
+  <div class="mapInfo">БОСС: ${m.boss} · HP: ${m.hp.toLocaleString("ru-RU")}</div>
+  <button class="playMap" data-map="${i}">ИГРАТЬ</button>
+ </div>`).join("");
+mapList.querySelectorAll(".playMap").forEach(button=>{
+ button.addEventListener("click",()=>{
+  loadMap(Number(button.dataset.map));mapsBox.style.display="none";
+ });
+});
+document.getElementById("mapButton").onclick=()=>{
+ mapsBox.style.display=mapsBox.style.display==="block"?"none":"block";
+};
+document.getElementById("closeMaps").onclick=()=>mapsBox.style.display="none";
+
+/* ГОРИЗОНТАЛЬНЫЙ РЕЖИМ */
+async function lockLandscape(){
+ try{
+  if(screen.orientation&&screen.orientation.lock){
+   await screen.orientation.lock("landscape");
+  }
+ }catch(e){}
+}
+document.addEventListener("pointerdown",lockLandscape,{once:true});
+
+/* ИГРОВОЙ ЦИКЛ */
+function animate(){
+ requestAnimationFrame(animate);
+
+ if(player){
+  const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));
+  const right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
+  player.position.addScaledVector(forward,-moveY*.12);
+  player.position.addScaledVector(right,moveX*.12);
+  player.position.x=THREE.MathUtils.clamp(player.position.x,-18,18);
+  player.position.z=THREE.MathUtils.clamp(player.position.z,-18,18);
+  player.rotation.y=yaw+Math.PI;
+
+  if(amogus){
+   const target=player.position.clone().add(new THREE.Vector3(-1,0,1));
+   amogus.position.lerp(target,.06);
+  }
+
+  /* Камера вынесена за плечо и смотрит вперёд от игрока.
+     Поэтому центральная точка прицела указывает в игровое пространство, а не на персонажа. */
+  const cameraOffset=new THREE.Vector3(
+   Math.sin(yaw)*7 + Math.cos(yaw)*1.8,
+   3.2 + pitch*2,
+   Math.cos(yaw)*7 - Math.sin(yaw)*1.8
+  );
+  camera.position.copy(player.position).add(cameraOffset);
+  const aimForward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));
+  const aimPoint=player.position.clone()
+   .addScaledVector(aimForward,12)
+   .add(new THREE.Vector3(0,1.6+pitch*5,0));
+  camera.lookAt(aimPoint);
+ }
+
+ if(boss&&bossHP>0&&!gameOver){
+  boss.rotation.y=Math.sin(performance.now()*.0005)*.08;
+  if(performance.now()-lastAttack>Math.max(500,1700-phase*350)){
+   specialAttack();lastAttack=performance.now();
+  }
+ }
+
+ for(let i=bullets.length-1;i>=0;i--){
+  const b=bullets[i];b.mesh.position.addScaledVector(b.dir,b.speed);
+  if(boss&&b.mesh.position.distanceTo(boss.position.clone().add(new THREE.Vector3(0,3,0)))<2.5){
+   scene.remove(b.mesh);bullets.splice(i,1);damageBoss(b.damage);
+  }else if(b.mesh.position.length()>100){
+   scene.remove(b.mesh);bullets.splice(i,1);
+  }
+ }
+
+ for(let i=enemyBullets.length-1;i>=0;i--){
+  const b=enemyBullets[i];b.mesh.position.addScaledVector(b.dir,b.speed);
+  if(player&&b.mesh.position.distanceTo(player.position.clone().add(new THREE.Vector3(0,1,0)))<.9){
+   playerHP-=b.damage;scene.remove(b.mesh);enemyBullets.splice(i,1);
+   if(playerHP<=0){
+    playerHP=0;gameOver=true;
+    document.getElementById("message").textContent="ТЫ ПРОИГРАЛ!";
+   }
+   updateUI();
+  }else if(b.mesh.position.length()>100){
+   scene.remove(b.mesh);enemyBullets.splice(i,1);
+  }
+ }
+ renderer.render(scene,camera);
+}
+
+loadMap(0);
+animate();
+
+function resizeGame(){
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+}
+addEventListener("resize",resizeGame);
+addEventListener("orientationchange",()=>setTimeout(resizeGame,200));
+</script>
+</body>
+</html>
